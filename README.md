@@ -1,7 +1,7 @@
 # Modpack Assist
 
 > [!NOTE]
-> **En desarrollo (Pre-release `v0.4.0-alpha`):** Esta aplicacion se encuentra en desarrollo activo. Algunas funciones pueden recibir ajustes y mejoras en proximas versiones.
+> **En desarrollo (Pre-release `v0.4.1-alpha`):** Esta aplicacion se encuentra en desarrollo activo. Algunas funciones pueden recibir ajustes y mejoras en proximas versiones.
 >
 > *[Read in English below](#modpack-assist-english)*
 
@@ -32,10 +32,10 @@
 
 ## Descarga e instalacion
 
-### Opcion 1: Ejecutable para Windows (Releases)
-1. Descarga el archivo `.zip` de la version mas reciente en la seccion [**Releases**](https://github.com/markhistorik12-star/Modificador-de-Modspacks/releases).
-2. Descomprime la carpeta y ejecuta `Modpack Assist.exe`.
-3. *(Opcional)* Para habilitar busquedas en CurseForge, crea un archivo `.env` junto al ejecutable con `CURSEFORGE_API_KEY=tu_clave`. Modrinth funciona sin clave adicional.
+### Opcion 1: Ejecutable portable para Windows (Releases)
+1. En la seccion [**Releases**](https://github.com/markhistorik12-star/Modificador-de-Modspacks/releases), descarga el ejecutable portable autocontenido (`Modpack-Assist-*-win-x64.exe`) para abrirlo directamente sin instalar ni descomprimir, o bien el paquete `.zip`.
+2. Ejecuta el archivo `.exe` descargado (o `Modpack Assist.exe` si elegiste el `.zip`).
+3. *(Opcional)* Para habilitar busquedas en CurseForge, coloca un archivo `.env` en la misma carpeta del ejecutable con `CURSEFORGE_API_KEY=tu_clave`. Modrinth funciona sin clave adicional.
 
 ### Opcion 2: Desarrollo local desde codigo fuente
 Requisitos: [Node.js](https://nodejs.org/) 20+.
@@ -70,7 +70,7 @@ Comandos disponibles:
 # Modpack Assist (English)
 
 > [!NOTE]
-> **Work in Progress (Pre-release `v0.4.0-alpha`):** This application is currently under active development. Features and behavior may receive updates in upcoming releases.
+> **Work in Progress (Pre-release `v0.4.1-alpha`):** This application is currently under active development. Features and behavior may receive updates in upcoming releases.
 
 **Modpack Assist** is a desktop application built with Electron, React, and Vite designed to create, manage, edit, diagnose, and optimize Minecraft modpacks (**Forge, Fabric, NeoForge, and Quilt**) from a unified visual interface.
 
@@ -97,7 +97,7 @@ Comandos disponibles:
 ## Download & Local Setup
 
 ### Windows Portable Release
-Download the latest `.zip` archive from [**Releases**](https://github.com/markhistorik12-star/Modificador-de-Modspacks/releases), extract it, and run `Modpack Assist.exe`. Optionally place a `.env` file with `CURSEFORGE_API_KEY=your_key` to enable CurseForge queries (Modrinth works out of the box).
+Download the self-contained portable `.exe` (`Modpack-Assist-*-win-x64.exe`) from [**Releases**](https://github.com/markhistorik12-star/Modificador-de-Modspacks/releases) and run it directly with zero installation or extraction (a `.zip` archive is also provided). Optionally place a `.env` file next to the executable with `CURSEFORGE_API_KEY=your_key` to enable CurseForge queries (Modrinth works out of the box).
 
 ### Run from Source
 ```bash
