@@ -5,6 +5,7 @@ const dotenv = require('dotenv');
 const fs = require('fs');
 // Load environment variables from multiple possible locations (dev, packaged app, root)
 const envCandidates = [
+  ...(process.env.PORTABLE_EXECUTABLE_DIR ? [path.join(process.env.PORTABLE_EXECUTABLE_DIR, '.env')] : []),
   path.join(__dirname, '.env'),
   path.join(process.cwd(), '.env'),
   path.join(__dirname, '..', '..', '.env'),
@@ -55,7 +56,10 @@ const transports = [
 
 // Add file transport if LOG_TO_FILE is enabled
 if (process.env.LOG_TO_FILE === 'true') {
-  const logDir = path.join(__dirname, 'logs');
+  const baseLogDir = __dirname.includes('app.asar')
+    ? (process.env.PORTABLE_EXECUTABLE_DIR || process.cwd())
+    : __dirname;
+  const logDir = path.join(baseLogDir, 'logs');
   // Ensure logs directory exists
   const fs = require('fs');
   if (!fs.existsSync(logDir)) {

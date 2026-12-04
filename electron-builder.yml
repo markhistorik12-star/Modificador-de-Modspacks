@@ -21,8 +21,13 @@ win:
   target:
     - target: dir
       arch: x64
+    - target: portable
+      arch: x64
     - target: zip
       arch: x64
   artifactName: "Modpack-Assist-${version}-win-${arch}.${ext}"
-asar: false
+asar: true
+asarUnpack:
+  - "services/workers/**"
+  - "node_modules/adm-zip/**"
 npmRebuild: true

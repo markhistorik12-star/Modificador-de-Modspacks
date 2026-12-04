@@ -46,11 +46,20 @@ function deepMerge(target, source) {
 }
 
 const envCandidates = [
+  ...(process.env.PORTABLE_EXECUTABLE_DIR ? [path.join(process.env.PORTABLE_EXECUTABLE_DIR, '.env')] : []),
   path.join(__dirname, '.env'),
   path.join(process.cwd(), '.env'),
   path.join(__dirname, '..', '..', '.env'),
   path.join(__dirname, '..', '..', '..', '.env'),
 ];
+
+function getWorkerPath(relPath) {
+  const fullPath = path.join(__dirname, relPath);
+  if (fullPath.includes('app.asar') && !fullPath.includes('app.asar.unpacked')) {
+    return fullPath.replace('app.asar', 'app.asar.unpacked');
+  }
+  return fullPath;
+}
 for (const envPath of envCandidates) {
   if (fsSync.existsSync(envPath)) {
     dotenv.config({ path: envPath });
@@ -840,7 +849,7 @@ function registerIpcHandlers() {
       }
 
       const { fileHashes } = await new Promise((resolve, reject) => {
-        const worker = new Worker(path.join(__dirname, 'services/workers/modAnalysisWorker.cjs'), {
+        const worker = new Worker(getWorkerPath('services/workers/modAnalysisWorker.cjs'), {
           workerData: { task: 'compute-hashes', modsPath, jarFiles },
         });
         worker.on('message', (msg) => {
@@ -1343,7 +1352,7 @@ function registerIpcHandlers() {
       const jarFiles = files.filter(f => f.endsWith('.jar'));
 
       return new Promise((resolve) => {
-        const worker = new Worker(path.join(__dirname, 'services/workers/modAnalysisWorker.cjs'), {
+        const worker = new Worker(getWorkerPath('services/workers/modAnalysisWorker.cjs'), {
           workerData: { task: 'calculate-impacts', modsPath, jarFiles },
         });
         worker.on('message', (msg) => {
