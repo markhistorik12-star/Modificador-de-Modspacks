@@ -4,6 +4,7 @@ const fs = require('fs/promises');
 const fsSync = require('fs');
 const { Worker } = require('worker_threads');
 const AdmZip = require('adm-zip');
+const toml = require('@iarna/toml');
 const dotenv = require('dotenv');
 const si = require('systeminformation');
 const Bottleneck = require('bottleneck');
@@ -21,6 +22,7 @@ const modpackScanner = require('./services/modpackScanner.js').default;
 const { calculateModpackWeight } = require('./services/modpackWeight.cjs');
 const tweaksManager = require('./services/tweaksManager.cjs');
 const { scanModIds } = require('./services/modIdScanner.cjs');
+const orphanTweaksDetector = require('./services/orphanTweaksDetector.cjs');
 
 // Merge profundo protegido contra prototype pollution y sin corromper arreglos
 function deepMerge(target, source) {
@@ -319,6 +321,20 @@ function registerIpcHandlers() {
     } catch (err) {
       logger.error(`[read-full-file] ${err.message}`);
       return { success: false, message: 'Error al leer el archivo.' };
+    }
+  });
+
+  ipcMain.handle('validate-config', async (_event, format, content) => {
+    try {
+      if (typeof content !== 'string') return { valid: false, error: 'Contenido invalido.' };
+      if (format === 'json') {
+        JSON.parse(content);
+      } else if (format === 'toml') {
+        toml.parse(content);
+      }
+      return { valid: true, error: null };
+    } catch (err) {
+      return { valid: false, error: `${String(format || 'config').toUpperCase()} invalido: ${err.message}` };
     }
   });
 
@@ -894,9 +910,26 @@ function registerIpcHandlers() {
         logger.warn(`[diagnose-modpack] weight: ${weightErr.message}`);
       }
 
+      let orphanTweaks = null;
+      try {
+        const orphanRes = await orphanTweaksDetector.detectOrphanTweaks(packPath);
+        if (orphanRes?.success) {
+          orphanTweaks = orphanRes;
+          for (const orphan of orphanRes.orphans.slice(0, 15)) {
+            const loc = orphan.line ? `${orphan.file}:${orphan.line}` : orphan.file;
+            warnings.push(`[KUBEJS HUERFANO] "${orphan.referencedId}" en ${loc} (${orphan.message})`);
+          }
+          if (orphanRes.orphans.length > 15) {
+            warnings.push(`[KUBEJS HUERFANO] ... y ${orphanRes.orphans.length - 15} referencia(s) huerfana(s) adicional(es) en kubejs/.`);
+          }
+        }
+      } catch (orphanErr) {
+        logger.warn(`[diagnose-modpack] orphanTweaks: ${orphanErr.message}`);
+      }
+
       return {
         success: true,
-        report: { errors: diagErrors, warnings, okCount, total: jarFiles.length, fileStatusMap, weightReport },
+        report: { errors: diagErrors, warnings, okCount, total: jarFiles.length, fileStatusMap, weightReport, orphanTweaks },
       };
     } catch (error) {
       logger.error(`[diagnose-modpack] ${error.message}`);
@@ -1145,6 +1178,26 @@ function registerIpcHandlers() {
     }
   });
 
+  ipcMain.handle('tweaks:detect-orphans', async (event, packPath, providedCatalog = null) => {
+    try {
+      if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.', orphans: [], missingMods: [] };
+      return await orphanTweaksDetector.detectOrphanTweaks(packPath, providedCatalog);
+    } catch (err) {
+      logger.error(`[tweaks:detect-orphans] ${err.message}`);
+      return { success: false, message: 'Error al escanear tweaks huerfanos.', orphans: [], missingMods: [] };
+    }
+  });
+
+  ipcMain.handle('tweaks:clean-orphans', async (event, packPath, providedCatalog = null) => {
+    try {
+      if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
+      return await orphanTweaksDetector.cleanManagedOrphans(packPath, providedCatalog);
+    } catch (err) {
+      logger.error(`[tweaks:clean-orphans] ${err.message}`);
+      return { success: false, message: 'Error al limpiar tweaks huerfanos.' };
+    }
+  });
+
   ipcMain.handle('inject-item-tweak', async (event, tweakData, packPath) => {
     try {
       if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
@@ -1184,21 +1237,27 @@ function registerIpcHandlers() {
   ipcMain.handle('scripts:get-tree', async (event, packPath) => {
     try {
       if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
+      const IGNORED_TREE_DIRS = new Set(['node_modules', '.git', 'probe', 'cache', 'local', 'exported', 'assets']);
       const scanDir = async (dirPath) => {
         const tree = [];
         try {
           const items = await fs.readdir(dirPath, { withFileTypes: true });
           for (const item of items) {
             const fullPath = path.join(dirPath, item.name);
+            const relPath = path.relative(packPath, fullPath).replace(/\\/g, '/');
             if (item.isDirectory()) {
-              tree.push({
-                type: 'folder',
-                name: item.name,
-                path: fullPath,
-                children: await scanDir(fullPath),
-              });
-            } else if (item.name.endsWith('.js') || item.name.endsWith('.zs')) {
-              tree.push({ type: 'file', name: item.name, path: fullPath });
+              if (IGNORED_TREE_DIRS.has(item.name)) continue;
+              const children = await scanDir(fullPath);
+              if (children.length > 0 || !relPath.startsWith('kubejs/data')) {
+                tree.push({
+                  type: 'folder',
+                  name: item.name,
+                  path: relPath,
+                  children,
+                });
+              }
+            } else if (item.name.endsWith('.js') || item.name.endsWith('.zs') || (item.name.endsWith('.json') && relPath.startsWith('kubejs/data/'))) {
+              tree.push({ type: 'file', name: item.name, path: relPath });
             }
           }
         } catch (err) {
@@ -1225,8 +1284,11 @@ function registerIpcHandlers() {
   ipcMain.handle('scripts:read', async (event, filePath, packPath) => {
     try {
       if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
-      const targetPath = sec.sanitizePath(filePath, packPath);
-      if (!targetPath || (!targetPath.endsWith('.js') && !targetPath.endsWith('.zs'))) {
+      const normalizedRel = typeof filePath === 'string' && path.isAbsolute(filePath)
+        ? path.relative(packPath, filePath).replace(/\\/g, '/')
+        : filePath;
+      const targetPath = sec.sanitizePath(normalizedRel, packPath);
+      if (!targetPath || (!targetPath.endsWith('.js') && !targetPath.endsWith('.zs') && !targetPath.endsWith('.json'))) {
         return { success: false, message: 'Ruta de script invalida.' };
       }
       await sec.validateFileSize(targetPath, sec.MAX_READ_SIZE);
@@ -1241,8 +1303,11 @@ function registerIpcHandlers() {
   ipcMain.handle('scripts:save', async (event, filePath, content, packPath) => {
     try {
       if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
-      const targetPath = sec.sanitizePath(filePath, packPath);
-      if (!targetPath || (!targetPath.endsWith('.js') && !targetPath.endsWith('.zs'))) {
+      const normalizedRel = typeof filePath === 'string' && path.isAbsolute(filePath)
+        ? path.relative(packPath, filePath).replace(/\\/g, '/')
+        : filePath;
+      const targetPath = sec.sanitizePath(normalizedRel, packPath);
+      if (!targetPath || (!targetPath.endsWith('.js') && !targetPath.endsWith('.zs') && !targetPath.endsWith('.json'))) {
         return { success: false, message: 'Ruta de script invalida.' };
       }
       if (typeof content !== 'string' || Buffer.byteLength(content, 'utf-8') > sec.MAX_READ_SIZE) {
@@ -1293,6 +1358,27 @@ function registerIpcHandlers() {
     }
   });
 
+// Recorre un directorio recursivamente hasta maxDepth devolviendo rutas relativas con '/'
+async function listFilesRecursive(rootDir, maxDepth = 4) {
+  const results = [];
+  const walk = async (dir, prefix, depth) => {
+    if (depth > maxDepth) return;
+    const entries = await fs.readdir(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue;
+      const full = path.join(dir, entry.name);
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        await walk(full, rel, depth + 1);
+      } else if (entry.isFile()) {
+        results.push(rel);
+      }
+    }
+  };
+  await walk(rootDir, '', 0);
+  return results;
+}
+
   // --- OPTIMIZACION INTELIGENTE ---
   ipcMain.handle('optimization:start', async (event, packPath, selectedCategories = ['gpu_vram', 'cpu_maps', 'cpu_entities', 'engine_system'], profileId = 'default') => {
     try {
@@ -1304,7 +1390,7 @@ function registerIpcHandlers() {
 
       let allFiles;
       try {
-        allFiles = await fs.readdir(configDir);
+        allFiles = await listFilesRecursive(configDir, 4);
       } catch (err) {
         logger.error(`[optimization:start] ${err.message}`);
         return { success: false, message: 'No se encontro carpeta config/' };
@@ -1317,9 +1403,11 @@ function registerIpcHandlers() {
         const match = allFiles.find(f => f.toLowerCase() === ruleFile.toLowerCase() || f.toLowerCase().endsWith('/' + ruleFile.toLowerCase()));
         if (!match) continue;
 
-        const fullPath = path.join(configDir, match);
-        const backupPath = path.join(backupDir, match);
+        const fullPath = sec.sanitizePath(match, configDir);
+        const backupPath = sec.sanitizePath(match, backupDir);
+        if (!fullPath || !backupPath) continue;
 
+        await fs.mkdir(path.dirname(backupPath), { recursive: true });
         await fs.copyFile(fullPath, backupPath);
 
         const ext = path.extname(match).toLowerCase();
@@ -1401,7 +1489,7 @@ function registerIpcHandlers() {
 
       let backupFiles;
       try {
-        backupFiles = await fs.readdir(backupDir);
+        backupFiles = await listFilesRecursive(backupDir, 4);
       } catch {
         return { success: false, message: 'No hay respaldo disponible.' };
       }
@@ -1409,7 +1497,10 @@ function registerIpcHandlers() {
       for (const file of backupFiles) {
         const src = sec.sanitizePath(file, backupDir);
         const dst = sec.sanitizePath(file, configDir);
-        if (src && dst) await fs.copyFile(src, dst);
+        if (src && dst) {
+          await fs.mkdir(path.dirname(dst), { recursive: true });
+          await fs.copyFile(src, dst);
+        }
       }
 
       await fs.rm(backupDir, { recursive: true, force: true });
@@ -1426,7 +1517,7 @@ function registerIpcHandlers() {
       const backupDir = sec.sanitizePath('.modpack_assist_backups', packPath);
       if (!backupDir) return { success: false, hasBackup: false, fileCount: 0 };
       let files = [];
-      try { files = await fs.readdir(backupDir); } catch { /* sin backup previo */ }
+      try { files = await listFilesRecursive(backupDir, 4); } catch { /* sin backup previo */ }
       return { success: true, hasBackup: files.length > 0, fileCount: files.length };
     } catch {
       return { success: false, hasBackup: false, fileCount: 0 };

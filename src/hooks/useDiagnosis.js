@@ -7,9 +7,13 @@ export function useDiagnosis() {
   const handleDiagnosePack = useCallback(async (packPath) => {
     if (!window.electronAPI || !packPath) return null;
     setIsDiagnosing(true);
-    const result = await window.electronAPI.diagnoseModpack(packPath);
-    setIsDiagnosing(false);
-    return result;
+    try {
+      return await window.electronAPI.diagnoseModpack(packPath);
+    } catch (err) {
+      return { success: false, message: err?.message || 'Error inesperado durante el diagnostico.' };
+    } finally {
+      setIsDiagnosing(false);
+    }
   }, []);
 
   return { diagnosticReport, setDiagnosticReport, isDiagnosing, setIsDiagnosing, handleDiagnosePack };

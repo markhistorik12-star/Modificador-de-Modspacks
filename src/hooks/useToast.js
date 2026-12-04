@@ -2,10 +2,16 @@ import { useState, useCallback, useRef } from 'react';
 
 export function useToast() {
   const [toast, setToast] = useState({ show: false, title: '', message: '', type: 'success' });
+  const timerRef = useRef(null);
 
-  const showToast = useCallback((title, message, type = 'success') => {
+  const showToast = useCallback((title, message, type = 'success', duration = 4000) => {
+    if (timerRef.current) clearTimeout(timerRef.current);
     setToast({ show: true, title, message, type });
-    setTimeout(() => setToast({ show: false, title: '', message: '', type: 'success' }), 4000);
+    if (type !== 'loading') {
+      timerRef.current = setTimeout(() => {
+        setToast({ show: false, title: '', message: '', type: 'success' });
+      }, duration);
+    }
   }, []);
 
   return { toast, showToast };

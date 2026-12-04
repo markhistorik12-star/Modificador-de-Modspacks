@@ -229,7 +229,7 @@ const normalizeLoader = (raw) => {
   return 'forge';
 };
 
-export function useOnlineStore(packInfo, installedNodes = []) {
+export function useOnlineStore(packInfo, installedNodes = [], showToast) {
   const [onlineSearchQuery, setOnlineSearchQuery] = useState('');
   const [onlineResults, setOnlineResults] = useState([]);
   const [sourceCounts, setSourceCounts] = useState({ modrinth: 0, curseforge: 0, total: 0 });
@@ -467,7 +467,7 @@ export function useOnlineStore(packInfo, installedNodes = []) {
   const handleSelectModVersions = useCallback(async (projectId, modTitle, source, modObj = null) => {
     if (!window.electronAPI) return;
     if (!packInfo) {
-      alert('Para instalar un mod, primero carga la carpeta de tu modpack o crea un Nuevo Proyecto en la barra superior.');
+      showToast?.('Sin Modpack', 'Primero carga la carpeta de tu modpack o crea un Nuevo Proyecto.', 'warning');
       return;
     }
     const targetVersion = storeGameVersion || packInfo.gameVersion || '1.20.1';
@@ -489,7 +489,6 @@ export function useOnlineStore(packInfo, installedNodes = []) {
           mod: modObj
         });
       } else if (modObj?.sources?.length > 1) {
-        // Fallback automático a la otra plataforma si el mod existe en ambas
         const altSource = effectiveSource === 'curseforge' ? 'modrinth' : 'curseforge';
         const altId = altSource === 'curseforge' ? modObj.curseforge_id : modObj.modrinth_id;
         if (altId) {
@@ -502,55 +501,57 @@ export function useOnlineStore(packInfo, installedNodes = []) {
               versions: altResult.versions,
               mod: modObj
             });
-            setDownloadingMods(prev => ({ ...prev, [projectId]: false, [effectiveId]: false }));
             return;
           }
         }
-        alert(`No hay versiones de ${modTitle} para ${targetLoader.toUpperCase()} ${targetVersion} en ${effectiveSource.toUpperCase()}.`);
+        showToast?.('Sin Versiones', `No hay versiones de ${modTitle} para ${targetLoader.toUpperCase()} ${targetVersion}.`, 'warning');
       } else {
-        alert(`No hay versiones de ${modTitle} para ${targetLoader.toUpperCase()} ${targetVersion} en la base de datos de ${effectiveSource.toUpperCase()}.`);
+        showToast?.('Sin Versiones', `No hay versiones de ${modTitle} para ${targetLoader.toUpperCase()} ${targetVersion} en ${effectiveSource.toUpperCase()}.`, 'warning');
       }
     } catch (err) {
       console.error('[handleSelectModVersions]', err);
+      showToast?.('Error', 'No se pudieron consultar las versiones del mod.', 'error');
+    } finally {
+      setDownloadingMods(prev => ({ ...prev, [projectId]: false, [effectiveId]: false }));
     }
-    setDownloadingMods(prev => ({ ...prev, [projectId]: false, [effectiveId]: false }));
-  }, [packInfo, storeGameVersion, storeLoader]);
+  }, [packInfo, storeGameVersion, storeLoader, showToast]);
 
-  const handleConfirmDownload = useCallback(async (version, setVersionSelectorModalArg, showToast) => {
+  const handleConfirmDownload = useCallback(async (version, setVersionSelectorModalArg, notifyToast) => {
+    const notify = notifyToast || showToast;
     if (!window.electronAPI || !packInfo || !versionSelectorModal) return;
     const modTitle = versionSelectorModal.title;
     setVersionSelectorModalArg(null);
     let downloadDeps = false;
     if (version.dependencies?.length > 0) {
       if (version.source === 'modrinth') {
-        downloadDeps = window.confirm(`[!] "${modTitle}" necesita ${version.dependencies.length} dependencia(s) obligatoria(s).\n\n¿Deseas que el instalador recursivo las busque e instale automáticamente para ${packInfo.gameVersion}?`);
+        downloadDeps = window.confirm(`"${modTitle}" necesita ${version.dependencies.length} dependencia(s) obligatoria(s).\n\nDeseas que el instalador recursivo las busque e instale automaticamente para ${packInfo.gameVersion}?`);
       } else {
-        alert(`[!] "${modTitle}" requiere ${version.dependencies.length} dependencia(s). En CurseForge recuerda verificar que tengas sus librerías base instaladas.`);
+        notify?.('Dependencias', `"${modTitle}" requiere ${version.dependencies.length} dependencia(s). Verifica sus librerias base.`, 'warning');
       }
     }
     try {
-      showToast("Descargando...", `Instalando ${modTitle} (${version.name})...`, "loading");
+      notify?.('Descargando...', `Instalando ${modTitle} (${version.name})...`, 'loading');
       if (downloadDeps && version.source === 'modrinth') {
         const result = await window.electronAPI.installModRecursively(version.id, packInfo.gameVersion, packInfo.loader, packInfo.path);
-        console.log("Log de instalación:", result.logs);
+        console.log('Log de instalacion:', result.logs);
       } else {
         const result = await window.electronAPI.downloadMod(version, packInfo.path);
         if (result && !result.success) {
           if (result.errorCode === 'RESTRICTED_BY_AUTHOR') {
-            alert(`[!] Descarga Restringida por el Autor en CurseForge\n\n${result.message}\n\nSi el mod también está en Modrinth, puedes descargarlo desde allí sin restricciones.`);
+            notify?.('Descarga Restringida', result.message, 'warning');
           } else {
-            alert(`[x] Error al descargar: ${result.message}`);
+            notify?.('Error al descargar', result.message, 'error');
           }
           return;
         }
       }
       const scanResult = await window.electronAPI.scanMods(packInfo.path);
-      showToast("Descarga Completada", `${modTitle} se instaló en tu modpack.`, "success");
+      notify?.('Descarga Completada', `${modTitle} se instalo en tu modpack.`, 'success');
       return scanResult;
     } catch (err) {
-      alert(`[x] Error al instalar: ${err.message}`);
+      notify?.('Error al instalar', err?.message || 'Error inesperado.', 'error');
     }
-  }, [packInfo, versionSelectorModal]);
+  }, [packInfo, versionSelectorModal, showToast]);
 
   // Sincronizar versión y loader cuando se carga un modpack
   useEffect(() => {

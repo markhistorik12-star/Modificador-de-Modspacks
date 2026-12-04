@@ -1,7 +1,7 @@
 import { useState, useCallback, useEffect } from 'react';
 import { applyNodeChanges, applyEdgeChanges } from 'reactflow';
 
-export function useModpack() {
+export function useModpack(showToast) {
   const [packInfo, setPackInfo] = useState(null);
   const [nodes, setNodes] = useState([]);
   const [edges, setEdges] = useState([]);
@@ -10,7 +10,7 @@ export function useModpack() {
   const [rfInstance, setRfInstance] = useState(null);
   const [contextMenu, setContextMenu] = useState(null);
   const [availableIds, setAvailableIds] = useState([]);
-  const [modCatalog, setModCatalog] = useState({ items: [], entities: [], chests: [], all: [], hasKubeJS: false });
+  const [modCatalog, setModCatalog] = useState({ items: [], blocks: [], entities: [], chests: [], namespaces: [], modJarsCount: 0, all: [], hasKubeJS: false });
   const [isCreatingProject, setIsCreatingProject] = useState(false);
   const [newProjectData, setNewProjectData] = useState({ name: '', mcVersion: '1.20.1', loader: 'Forge' });
   const [availableGameVersions, setAvailableGameVersions] = useState([]);
@@ -28,23 +28,31 @@ export function useModpack() {
   }, []);
 
   const refreshModIds = useCallback(async (packPath) => {
-    if (!window.electronAPI || !packPath) return;
+    if (!window.electronAPI || !packPath) return null;
     const cleanPath = packPath.replace(/[\\/]mods[\\/]?$/, '');
     const res = await window.electronAPI.scanModIds(cleanPath + '/mods');
     if (Array.isArray(res)) {
+      const nextCatalog = { items: res, blocks: [], entities: res, chests: [], namespaces: [], modJarsCount: 0, all: res, hasKubeJS: false };
       setAvailableIds(res);
-      setModCatalog({ items: res, entities: res, chests: [], all: res, hasKubeJS: false });
+      setModCatalog(nextCatalog);
+      return nextCatalog;
     } else if (res && typeof res === 'object') {
       const all = Array.isArray(res.all) ? res.all : [];
-      setAvailableIds(all);
-      setModCatalog({
+      const nextCatalog = {
         items: Array.isArray(res.items) ? res.items : all,
+        blocks: Array.isArray(res.blocks) ? res.blocks : [],
         entities: Array.isArray(res.entities) ? res.entities : all,
         chests: Array.isArray(res.chests) ? res.chests : [],
+        namespaces: Array.isArray(res.namespaces) ? res.namespaces : [],
+        modJarsCount: typeof res.modJarsCount === 'number' ? res.modJarsCount : 0,
         all,
         hasKubeJS: Boolean(res.hasKubeJS),
-      });
+      };
+      setAvailableIds(all);
+      setModCatalog(nextCatalog);
+      return nextCatalog;
     }
+    return null;
   }, []);
 
   const processScanResult = useCallback((result) => {
@@ -137,17 +145,24 @@ export function useModpack() {
   const handleOpenProjectWizard = useCallback(() => setIsCreatingProject(true), []);
 
   const handleConfirmCreateProject = useCallback(async () => {
-    if (!newProjectData.name.trim()) return alert("Dale un nombre a tu modpack.");
-    if (!window.electronAPI) return;
-    const result = await window.electronAPI.createProject(newProjectData);
-    if (result) {
-      processScanResult(result);
-      setIsCreatingProject(false);
-      alert(`¡Entorno creado! Carpeta configurada para ${newProjectData.loader} ${newProjectData.mcVersion}`);
-    } else {
-      alert("Se canceló la selección de carpeta.");
+    if (!newProjectData.name.trim()) {
+      showToast?.('Nombre requerido', 'Dale un nombre a tu modpack.', 'warning');
+      return;
     }
-  }, [newProjectData, processScanResult]);
+    if (!window.electronAPI) return;
+    try {
+      const result = await window.electronAPI.createProject(newProjectData);
+      if (result) {
+        processScanResult(result);
+        setIsCreatingProject(false);
+        showToast?.('Entorno Creado', `Carpeta configurada para ${newProjectData.loader} ${newProjectData.mcVersion}`, 'success');
+      } else {
+        showToast?.('Cancelado', 'Se cancelo la seleccion de carpeta.', 'info');
+      }
+    } catch (err) {
+      showToast?.('Error', err?.message || 'No se pudo crear el proyecto.', 'error');
+    }
+  }, [newProjectData, processScanResult, showToast]);
 
   useEffect(() => {
     const fetchVersions = async () => {

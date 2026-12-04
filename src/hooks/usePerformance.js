@@ -30,21 +30,29 @@ export function usePerformance(nodes) {
   }, [modsOrdenados]);
 
   const handleCalculateImpact = useCallback(async (packPath) => {
-    if (!window.electronAPI || !packPath) return;
+    if (!window.electronAPI || !packPath) return null;
     setIsCalculatingImpact(true);
-    const result = await window.electronAPI.calculateAllImpacts(packPath);
-    if (result?.success) {
-      return result.scores;
+    try {
+      const result = await window.electronAPI.calculateAllImpacts(packPath);
+      if (result?.success) {
+        return result.scores;
+      }
+      return null;
+    } catch {
+      return null;
+    } finally {
+      setIsCalculatingImpact(false);
     }
-    setIsCalculatingImpact(false);
-    return null;
   }, []);
 
   useEffect(() => {
     const fetchHardware = async () => {
-      if (window.electronAPI?.getSystemSpecs) {
+      if (!window.electronAPI?.getSystemSpecs) return;
+      try {
         const specs = await window.electronAPI.getSystemSpecs();
-        if (specs.success) setHardwareSpecs(specs.data);
+        if (specs?.success) setHardwareSpecs(specs.data);
+      } catch {
+        // Hardware specs quedan en null si falla
       }
     };
     fetchHardware();

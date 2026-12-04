@@ -34,31 +34,41 @@ export function useOptimization(packInfo, showToast) {
     }
     setOptimizerStep('running');
     setOptimizerMessage('Analizando y optimizando archivos de configuracion...');
-    const res = await window.electronAPI.optimizationStart(packPath, selectedCategories, selectedProfile);
-    if (res.success) {
-      setOptimizerResults(res.results);
-      setOptimizerMessage(res.message);
-      setOptimizerStep('done');
-      setHasBackup(res.results.length > 0);
-      showToast('Optimizacion', res.message, res.results.length > 0 ? 'success' : 'info');
-    } else {
-      setOptimizerMessage(res.message);
+    try {
+      const res = await window.electronAPI.optimizationStart(packPath, selectedCategories, selectedProfile);
+      if (res?.success) {
+        setOptimizerResults(res.results || []);
+        setOptimizerMessage(res.message);
+        setOptimizerStep('done');
+        setHasBackup((res.results || []).length > 0);
+        showToast('Optimizacion', res.message, (res.results || []).length > 0 ? 'success' : 'info');
+      } else {
+        setOptimizerMessage(res?.message || 'Error al optimizar.');
+        setOptimizerStep('idle');
+        showToast('Error de Optimizacion', res?.message || 'Error al optimizar.', 'error');
+      }
+    } catch (err) {
+      setOptimizerMessage(err?.message || 'Error inesperado.');
       setOptimizerStep('idle');
-      showToast('Error de Optimizacion', res.message, 'error');
+      showToast('Error de Optimizacion', err?.message || 'Error inesperado.', 'error');
     }
   }, [packInfo, selectedCategories, selectedProfile, showToast]);
 
   const handleOptimizationRollback = useCallback(async () => {
     if (!window.electronAPI) return;
     const packPath = packInfo?.path || localStorage.getItem('lastModpackPath');
-    const res = await window.electronAPI.optimizationRollback(packPath);
-    if (res.success) {
-      setOptimizerStep('idle');
-      setOptimizerResults([]);
-      setHasBackup(false);
-      showToast('Rollback', res.message, 'success');
-    } else {
-      showToast('Error', res.message, 'error');
+    try {
+      const res = await window.electronAPI.optimizationRollback(packPath);
+      if (res?.success) {
+        setOptimizerStep('idle');
+        setOptimizerResults([]);
+        setHasBackup(false);
+        showToast('Rollback', res.message, 'success');
+      } else {
+        showToast('Error', res?.message || 'No se pudo restaurar el respaldo.', 'error');
+      }
+    } catch (err) {
+      showToast('Error', err?.message || 'Fallo al restaurar respaldo.', 'error');
     }
   }, [packInfo, showToast]);
 
@@ -79,7 +89,7 @@ export function useOptimization(packInfo, showToast) {
       let cancelled = false;
       window.electronAPI.optimizationCheckStatus(packInfo.path).then(res => {
         if (!cancelled) {
-          if (res.success && res.hasBackup) {
+          if (res?.success && res.hasBackup) {
             setHasBackup(true);
             setOptimizerStep('done');
           } else {
@@ -87,7 +97,7 @@ export function useOptimization(packInfo, showToast) {
             setOptimizerStep('idle');
           }
         }
-      });
+      }).catch(() => {});
       return () => { cancelled = true; };
     }
   }, [packInfo?.path]);

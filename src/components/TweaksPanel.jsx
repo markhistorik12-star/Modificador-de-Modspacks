@@ -1,5 +1,6 @@
 import { useState, useMemo, memo } from 'react';
-import { Trash2, Edit3, Plus, AlertTriangle, CheckCircle, Code2 } from 'lucide-react';
+import { Trash2, Edit3, Plus, AlertTriangle, CheckCircle, Code2, RefreshCw, Search, ShieldAlert } from 'lucide-react';
+import OptimizerPanel from './OptimizerPanel';
 
 const AutocompleteInput = memo(function AutocompleteInput({ value, onChange, availableIds, placeholder, color = '#f8f9fa' }) {
   const [showDropdown, setShowDropdown] = useState(false);
@@ -50,13 +51,6 @@ const AutocompleteInput = memo(function AutocompleteInput({ value, onChange, ava
   );
 });
 
-const CATEGORY_LABELS = [
-  { id: 'gpu_vram', label: 'GPU / VRAM', desc: 'Sodium, Embeddium, Oculus, Iris (niebla, iluminacion suave, shaders)' },
-  { id: 'cpu_maps', label: 'CPU / Minimapas', desc: 'Xaero Minimap, World Map y JourneyMap (frecuencia y cuevas)' },
-  { id: 'cpu_entities', label: 'CPU / Entidades', desc: 'EntityCulling, Alexs Mobs, Ice and Fire, PhysicsMod' },
-  { id: 'engine_system', label: 'Motor / Red', desc: 'BetterFPSDist, ParticleCulling, Connectivity, Farsight, Forge Client' },
-];
-
 const cardStyle = {
   background: '#1a1d24',
   padding: '22px',
@@ -79,18 +73,42 @@ const fieldInputStyle = (color = '#f8f9fa') => ({
   boxSizing: 'border-box',
 });
 
+const ORPHAN_KIND_LABELS = {
+  item: { label: 'Item', color: '#f5c2e7' },
+  block: { label: 'Bloque', color: '#00e5ff' },
+  entity: { label: 'Entidad', color: '#00e67a' },
+  loot: { label: 'Loot', color: '#ffc42e' },
+  tag: { label: 'Tag', color: '#b897f7' },
+  dimension: { label: 'Dimension', color: '#89dceb' },
+  reference: { label: 'Referencia', color: '#ff8c42' },
+};
+
 export default function TweaksPanel({
   packInfo,
   modCatalog,
   tweaks,
   optimization,
   onSearchKubeJSInStore,
+  onSearchModInStore,
   onOpenIde,
 }) {
   const itemList = Object.values(tweaks.savedTweaks?.items || {});
   const entityList = Object.values(tweaks.savedTweaks?.entities || {});
   const spawnList = Object.values(tweaks.savedTweaks?.spawns || {});
   const lootList = Object.values(tweaks.savedTweaks?.loots || {});
+
+  const orphanReport = tweaks.orphanReport || { orphans: [], missingMods: [], scannedFilesCount: 0, managedOrphansCount: 0, manualOrphansCount: 0 };
+  const orphanList = useMemo(() => orphanReport.orphans || [], [orphanReport.orphans]);
+
+  const orphanManagedKeys = useMemo(() => {
+    const keys = new Set();
+    for (const o of orphanList) {
+      if (o.managedTweak?.category && o.managedTweak?.id) {
+        keys.add(`${o.managedTweak.category}::${o.managedTweak.id}`);
+      }
+    }
+    return keys;
+  }, [orphanList]);
 
   const itemIds = modCatalog?.items?.length ? modCatalog.items : [];
   const entityIds = modCatalog?.entities?.length ? modCatalog.entities : [];
@@ -121,6 +139,7 @@ export default function TweaksPanel({
     { id: 'entities', label: 'Mutador Genetico', count: entityList.length, accent: '#00e67a' },
     { id: 'spawn', label: 'Control de Spawns', count: spawnList.length, accent: '#00e5ff' },
     { id: 'loot', label: 'Editor de Loot', count: lootList.length, accent: '#ffc42e' },
+    { id: 'orphans', label: 'Detector Huerfanos', count: orphanList.length, accent: '#ff8c42' },
     { id: 'optimizer', label: 'Optimizador', count: optimization.hasBackup ? optimization.optimizerResults.length : 0, accent: '#ff4d6a' },
   ];
 
@@ -214,9 +233,38 @@ export default function TweaksPanel({
             color: '#00e67a', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '8px'
           }}>
             <CheckCircle size={15} />
-            <span>KubeJS detectado en el modpack ({itemIds.length} items y {entityIds.length} entidades disponibles para autocompletar).</span>
+            <span>KubeJS detectado en el modpack ({itemIds.length} items, {modCatalog?.blocks?.length || 0} bloques y {entityIds.length} entidades disponibles).</span>
           </div>
         ) : null}
+
+        {/* Alerta proactiva de tweaks huerfanos en kubejs/ */}
+        {packInfo && tweaks.activeTweakTab !== 'optimizer' && tweaks.activeTweakTab !== 'orphans' && orphanList.length > 0 && (
+          <div style={{
+            maxWidth: '760px', marginBottom: '20px', padding: '12px 16px', borderRadius: '10px',
+            background: 'rgba(255, 140, 66, 0.12)', border: '1px solid #ff8c42',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', flexWrap: 'wrap'
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', color: '#f8f9fa', fontSize: '13px' }}>
+              <ShieldAlert size={18} color="#ff8c42" />
+              <span>
+                <b>{orphanList.length} referencia(s) huerfana(s) en kubejs/:</b> se detectaron IDs de{' '}
+                {orphanReport.missingMods.length > 0
+                  ? `${orphanReport.missingMods.length} mod(s) desinstalado(s) (${orphanReport.missingMods.slice(0, 3).join(', ')}${orphanReport.missingMods.length > 3 ? '...' : ''})`
+                  : 'IDs inexistentes en los mods instalados'}.
+              </span>
+            </div>
+            <button
+              onClick={() => tweaks.setActiveTweakTab('orphans')}
+              style={{
+                background: '#ff8c42', color: '#0d0f12', border: 'none',
+                padding: '7px 14px', borderRadius: '6px', fontWeight: 'bold',
+                fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap'
+              }}
+            >
+              Revisar Huerfanos ({orphanList.length})
+            </button>
+          </div>
+        )}
 
         {/* 1. AJUSTE DE ITEMS */}
         {tweaks.activeTweakTab === 'items' && (
@@ -291,8 +339,11 @@ export default function TweaksPanel({
                 <h4 style={{ color: '#f8f9fa', marginBottom: '10px' }}>Objetos Balanceados ({itemList.length})</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {itemList.map(entry => (
-                    <div key={entry.itemId} style={{ background: '#1a1d24', border: '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <div key={entry.itemId} style={{ background: '#1a1d24', border: orphanManagedKeys.has(`items::${entry.itemId}`) ? '1px solid #ff8c42' : '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <code style={{ color: '#f5c2e7', fontWeight: 'bold' }}>{entry.itemId}</code>
+                      {orphanManagedKeys.has(`items::${entry.itemId}`) && (
+                        <span style={{ background: 'rgba(255, 140, 66, 0.18)', color: '#ff8c42', border: '1px solid #ff8c42', borderRadius: '4px', padding: '1px 6px', fontSize: '10px', fontWeight: 'bold' }}>HUERFANO</span>
+                      )}
                       <span style={{ color: '#9ca3af', fontSize: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                         {entry.damage !== null && <span>Dano: {entry.damage}</span>}
                         {entry.attackSpeed !== null && <span>Vel: {entry.attackSpeed}</span>}
@@ -390,8 +441,11 @@ export default function TweaksPanel({
                   {entityList.map(entry => {
                     const pfx = entry.mode === 'multiply' ? 'x' : '';
                     return (
-                      <div key={entry.entityId} style={{ background: '#1a1d24', border: '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                      <div key={entry.entityId} style={{ background: '#1a1d24', border: orphanManagedKeys.has(`entities::${entry.entityId}`) ? '1px solid #ff8c42' : '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                         <code style={{ color: '#00e67a', fontWeight: 'bold' }}>{entry.entityId}</code>
+                        {orphanManagedKeys.has(`entities::${entry.entityId}`) && (
+                          <span style={{ background: 'rgba(255, 140, 66, 0.18)', color: '#ff8c42', border: '1px solid #ff8c42', borderRadius: '4px', padding: '1px 6px', fontSize: '10px', fontWeight: 'bold' }}>HUERFANO</span>
+                        )}
                         <span style={{ color: '#9ca3af', fontSize: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                           {entry.health !== null && <span>HP: {pfx}{entry.health}</span>}
                           {entry.damage !== null && <span>Dano: {pfx}{entry.damage}</span>}
@@ -521,8 +575,11 @@ export default function TweaksPanel({
                 <h4 style={{ color: '#f8f9fa', marginBottom: '10px' }}>Reglas de Spawn Activas ({spawnList.length})</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {spawnList.map(rule => (
-                    <div key={rule.id} style={{ background: '#1a1d24', border: '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <div key={rule.id} style={{ background: '#1a1d24', border: orphanManagedKeys.has(`spawns::${rule.id}`) ? '1px solid #ff8c42' : '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <code style={{ color: '#00e5ff', fontWeight: 'bold' }}>{rule.entityId}</code>
+                      {orphanManagedKeys.has(`spawns::${rule.id}`) && (
+                        <span style={{ background: 'rgba(255, 140, 66, 0.18)', color: '#ff8c42', border: '1px solid #ff8c42', borderRadius: '4px', padding: '1px 6px', fontSize: '10px', fontWeight: 'bold' }}>HUERFANO</span>
+                      )}
                       <span style={{ color: '#9ca3af', fontSize: '12px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                         <span>
                           {rule.action === 'block' ? 'Bloqueado' : rule.action === 'chance' ? `Permitido ${rule.chance}%` : `Reemplazar por ${rule.replaceWith} (${rule.chance}%)`}
@@ -691,8 +748,11 @@ export default function TweaksPanel({
                 <h4 style={{ color: '#f8f9fa', marginBottom: '10px' }}>Reglas de Loot Activas ({lootList.length})</h4>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {lootList.map(rule => (
-                    <div key={rule.id} style={{ background: '#1a1d24', border: '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
+                    <div key={rule.id} style={{ background: '#1a1d24', border: orphanManagedKeys.has(`loots::${rule.id}`) ? '1px solid #ff8c42' : '1px solid #2a2e36', borderRadius: '8px', padding: '10px 14px', display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
                       <code style={{ color: '#ffc42e', fontWeight: 'bold' }}>{rule.targetId}</code>
+                      {orphanManagedKeys.has(`loots::${rule.id}`) && (
+                        <span style={{ background: 'rgba(255, 140, 66, 0.18)', color: '#ff8c42', border: '1px solid #ff8c42', borderRadius: '4px', padding: '1px 6px', fontSize: '10px', fontWeight: 'bold' }}>HUERFANO</span>
+                      )}
                       <span style={{ color: '#9ca3af', fontSize: '12px' }}>
                         {rule.mode === 'add' ? 'Adicional' : rule.mode === 'replace' ? 'Reemplazo total' : 'JSON'}
                         {rule.drops?.length ? ` (${rule.drops.map(d => `${d.min}-${d.max} ${d.itemId} @${d.chance}%`).join(', ')})` : ''}
@@ -708,127 +768,188 @@ export default function TweaksPanel({
           </div>
         )}
 
-        {/* 5. OPTIMIZADOR */}
-        {tweaks.activeTweakTab === 'optimizer' && (
-          <div style={{ maxWidth: '760px' }}>
-            <h2 style={{ color: '#ff4d6a', marginTop: 0 }}>Optimizador Inteligente de Configuraciones</h2>
-            <p style={{ color: '#9ca3af', marginBottom: '20px', fontSize: '14px' }}>
-              Ajusta automaticamente archivos <code style={{ color: '#f8f9fa' }}>.toml</code>, <code style={{ color: '#f8f9fa' }}>.json</code> y <code style={{ color: '#f8f9fa' }}>.properties</code> de tu carpeta <code style={{ color: '#00e5ff' }}>config/</code> creando respaldo previo para poder revertir en cualquier momento.
-            </p>
-
-            {optimization.optimizerStep === 'idle' && (
-              <div style={cardStyle}>
-                <div>
-                  <label style={{ color: '#f8f9fa', fontSize: '13px', fontWeight: 'bold' }}>Perfil de Optimizacion</label>
-                  <select
-                    value={optimization.selectedProfile}
-                    onChange={e => optimization.setSelectedProfile(e.target.value)}
-                    style={fieldInputStyle('#00e5ff')}
+        {/* 5. DETECTOR DE TWEAKS HUERFANOS */}
+        {tweaks.activeTweakTab === 'orphans' && (
+          <div style={{ maxWidth: '820px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap', marginBottom: '12px' }}>
+              <div>
+                <h2 style={{ color: '#ff8c42', margin: 0 }}>Detector de Tweaks Huerfanos en KubeJS</h2>
+                <p style={{ color: '#9ca3af', margin: '6px 0 0 0', fontSize: '14px' }}>
+                  Cruza todos los scripts <code style={{ color: '#f8f9fa' }}>.js</code>, tablas <code style={{ color: '#f8f9fa' }}>.json</code> y ajustes de <code style={{ color: '#00e5ff' }}>kubejs/</code> contra los mods reales en <code style={{ color: '#00e67a' }}>mods/</code> para detectar items, bloques o entidades de mods desinstalados.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => tweaks.scanOrphanTweaks(packInfo?.path, null, { notify: true })}
+                  disabled={!packInfo || tweaks.isScanningOrphans}
+                  style={{
+                    background: '#262b33', color: '#00e5ff', border: '1px solid #00e5ff',
+                    padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px',
+                    cursor: !packInfo || tweaks.isScanningOrphans ? 'wait' : 'pointer',
+                    display: 'flex', alignItems: 'center', gap: '6px'
+                  }}
+                >
+                  <RefreshCw size={14} className={tweaks.isScanningOrphans ? 'spin' : ''} />
+                  {tweaks.isScanningOrphans ? 'Escaneando...' : 'Re-escanear kubejs/'}
+                </button>
+                {orphanReport.managedOrphansCount > 0 && (
+                  <button
+                    onClick={tweaks.handleCleanManagedOrphans}
+                    disabled={tweaks.isCleaningOrphans}
+                    style={{
+                      background: '#ff4d6a', color: '#0d0f12', border: 'none',
+                      padding: '9px 14px', borderRadius: '8px', fontWeight: 'bold', fontSize: '12px',
+                      cursor: tweaks.isCleaningOrphans ? 'wait' : 'pointer',
+                      display: 'flex', alignItems: 'center', gap: '6px'
+                    }}
                   >
-                    {optimization.availableProfiles.map(p => (
-                      <option key={p.id} value={p.id}>{p.name} - {p.description}</option>
-                    ))}
-                  </select>
-                </div>
+                    <Trash2 size={14} />
+                    {tweaks.isCleaningOrphans ? 'Limpiando...' : `Limpiar ${orphanReport.managedOrphansCount} Gestionado(s)`}
+                  </button>
+                )}
+              </div>
+            </div>
 
-                <div>
-                  <label style={{ color: '#f8f9fa', fontSize: '13px', fontWeight: 'bold', display: 'block', marginBottom: '8px' }}>Categorias a Aplicar</label>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                    {CATEGORY_LABELS.map(cat => {
-                      const checked = optimization.selectedCategories.includes(cat.id);
-                      return (
-                        <label
-                          key={cat.id}
+            {/* Tarjetas resumen */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '20px' }}>
+              <div style={{ background: '#1a1d24', border: '1px solid #2a2e36', borderRadius: '10px', padding: '14px', textAlign: 'center' }}>
+                <div style={{ fontSize: '22px', fontWeight: 'bold', color: '#00e5ff' }}>{orphanReport.scannedFilesCount || 0}</div>
+                <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>Archivos en kubejs/</div>
+              </div>
+              <div style={{ background: '#1a1d24', border: `1px solid ${orphanList.length > 0 ? '#ff8c42' : '#00e67a'}`, borderRadius: '10px', padding: '14px', textAlign: 'center' }}>
+                <div style={{ fontSize: '22px', fontWeight: 'bold', color: orphanList.length > 0 ? '#ff8c42' : '#00e67a' }}>{orphanList.length}</div>
+                <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>Referencias Huerfanas</div>
+              </div>
+              <div style={{ background: '#1a1d24', border: `1px solid ${orphanReport.missingMods.length > 0 ? '#ff4d6a' : '#2a2e36'}`, borderRadius: '10px', padding: '14px', textAlign: 'center' }}>
+                <div style={{ fontSize: '22px', fontWeight: 'bold', color: orphanReport.missingMods.length > 0 ? '#ff4d6a' : '#f8f9fa' }}>{orphanReport.missingMods.length}</div>
+                <div style={{ fontSize: '12px', color: '#9ca3af', marginTop: '2px' }}>Mods Desinstalados</div>
+              </div>
+            </div>
+
+            {/* Chips de mods desinstalados con acceso rapido a Tienda */}
+            {orphanReport.missingMods.length > 0 && (
+              <div style={{ ...cardStyle, marginBottom: '20px', gap: '10px' }}>
+                <div style={{ fontSize: '13px', fontWeight: 'bold', color: '#f8f9fa' }}>
+                  Mods referenciados en kubejs/ que no estan en mods/:
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+                  {orphanReport.missingMods.map(modNs => (
+                    <button
+                      key={modNs}
+                      onClick={() => onSearchModInStore && onSearchModInStore(modNs)}
+                      title={`Buscar "${modNs}" en la Tienda de Mods`}
+                      style={{
+                        background: 'rgba(255, 77, 106, 0.12)', color: '#ff4d6a',
+                        border: '1px solid rgba(255, 77, 106, 0.45)', borderRadius: '20px',
+                        padding: '5px 12px', fontSize: '12px', fontWeight: 'bold',
+                        cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px'
+                      }}
+                    >
+                      <Search size={12} /> {modNs}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Lista de referencias huerfanas o estado limpio */}
+            {orphanList.length === 0 ? (
+              <div style={{ ...cardStyle, border: '1px solid rgba(0, 230, 122, 0.4)', textAlign: 'center', padding: '36px' }}>
+                <CheckCircle size={36} color="#00e67a" style={{ margin: '0 auto' }} />
+                <h3 style={{ color: '#00e67a', margin: '8px 0 0 0' }}>Sin tweaks huerfanos detectados</h3>
+                <p style={{ color: '#9ca3af', margin: '4px 0 0 0', fontSize: '13px' }}>
+                  Todos los scripts y ajustes en <code style={{ color: '#f8f9fa' }}>kubejs/</code> referencian mods e IDs presentes en tu modpack actual.
+                </p>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                {orphanList.map(item => {
+                  const kindMeta = ORPHAN_KIND_LABELS[item.kind] || ORPHAN_KIND_LABELS.reference;
+                  const isMissingMod = item.reason === 'missing_mod';
+                  return (
+                    <div
+                      key={item.key}
+                      style={{
+                        background: '#1a1d24',
+                        border: `1px solid ${isMissingMod ? 'rgba(255, 77, 106, 0.45)' : 'rgba(255, 196, 46, 0.45)'}`,
+                        borderLeft: `4px solid ${isMissingMod ? '#ff4d6a' : '#ffc42e'}`,
+                        borderRadius: '10px',
+                        padding: '12px 16px',
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: '12px',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <div style={{ flex: 1, minWidth: '240px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                          <code style={{ color: '#f8f9fa', fontWeight: 'bold', fontSize: '13px' }}>{item.referencedId}</code>
+                          <span style={{ fontSize: '10px', fontWeight: 'bold', padding: '2px 7px', borderRadius: '4px', background: `${kindMeta.color}1f`, color: kindMeta.color, border: `1px solid ${kindMeta.color}44` }}>
+                            {kindMeta.label}
+                          </span>
+                          <span style={{ fontSize: '10px', fontWeight: 'bold', padding: '2px 7px', borderRadius: '4px', background: isMissingMod ? 'rgba(255, 77, 106, 0.18)' : 'rgba(255, 196, 46, 0.18)', color: isMissingMod ? '#ff4d6a' : '#ffc42e' }}>
+                            {isMissingMod ? `Mod ausente: ${item.namespace}` : 'ID no encontrado'}
+                          </span>
+                        </div>
+                        <div style={{ color: '#9ca3af', fontSize: '12px', marginTop: '5px' }}>
+                          {item.message}
+                        </div>
+                        <div style={{ color: '#7a7f99', fontSize: '11px', marginTop: '4px', fontFamily: 'var(--font-mono)' }}>
+                          Archivo: {item.file}{item.line ? `:${item.line}` : ''}
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                        <button
+                          onClick={() => onOpenIde && onOpenIde(item.file, item.line)}
+                          title="Abrir archivo en Editor IDE"
                           style={{
-                            display: 'flex', alignItems: 'flex-start', gap: '10px',
-                            padding: '12px', borderRadius: '8px', cursor: 'pointer',
-                            background: '#0d0f12',
-                            border: checked ? '1px solid #ff4d6a' : '1px solid #2a2e36'
+                            background: '#262b33', color: '#00e5ff', border: '1px solid #2a2e36',
+                            padding: '6px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold',
+                            cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px'
                           }}
                         >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => optimization.toggleCategory(cat.id)}
-                            style={{ marginTop: '3px' }}
-                          />
-                          <div>
-                            <div style={{ color: '#f8f9fa', fontWeight: 'bold', fontSize: '13px' }}>{cat.label}</div>
-                            <div style={{ color: '#9ca3af', fontSize: '11px', marginTop: '2px' }}>{cat.desc}</div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <button
-                  onClick={optimization.handleOptimizationStart}
-                  style={{
-                    background: '#ff4d6a', color: '#0d0f12', border: 'none',
-                    padding: '14px', borderRadius: '8px', fontWeight: 'bold',
-                    fontSize: '15px', cursor: 'pointer'
-                  }}
-                >
-                  Optimizar Configuraciones Seleccionadas
-                </button>
-              </div>
-            )}
-
-            {optimization.optimizerStep === 'running' && (
-              <div style={{ ...cardStyle, textAlign: 'center', padding: '40px' }}>
-                <h3 style={{ color: '#f8f9fa', margin: 0 }}>Optimizando...</h3>
-                <p style={{ color: '#9ca3af', margin: 0 }}>{optimization.optimizerMessage}</p>
-              </div>
-            )}
-
-            {optimization.optimizerStep === 'done' && optimization.hasBackup && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                <div style={{ ...cardStyle, border: '1px solid #00e67a' }}>
-                  <h3 style={{ color: '#00e67a', margin: 0 }}>Optimizacion Activa</h3>
-                  <p style={{ color: '#9ca3af', margin: 0 }}>{optimization.optimizerMessage || 'Hay un respaldo activo de configuraciones optimizadas.'}</p>
-                </div>
-                {optimization.optimizerResults.length > 0 && (
-                  <div style={cardStyle}>
-                    <h4 style={{ color: '#f8f9fa', margin: 0 }}>Archivos Ajustados</h4>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                      {optimization.optimizerResults.map((r, i) => (
-                        <div key={i} style={{ padding: '10px 14px', borderRadius: '8px', background: '#0d0f12', borderLeft: '4px solid #00e67a', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <span style={{ color: '#00e67a', fontWeight: 'bold', fontSize: '12px' }}>[OK]</span>
-                          <span style={{ color: '#f8f9fa', fontFamily: 'var(--font-mono)', fontSize: '13px' }}>{r.file}</span>
-                        </div>
-                      ))}
+                          <Code2 size={13} /> Abrir en IDE
+                        </button>
+                        {isMissingMod && onSearchModInStore && (
+                          <button
+                            onClick={() => onSearchModInStore(item.namespace)}
+                            title={`Buscar ${item.namespace} en la Tienda`}
+                            style={{
+                              background: '#262b33', color: '#ffc42e', border: '1px solid #2a2e36',
+                              padding: '6px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold',
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px'
+                            }}
+                          >
+                            <Search size={13} /> Buscar Mod
+                          </button>
+                        )}
+                        {item.managedTweak && (
+                          <button
+                            onClick={() => tweaks.handleDeleteTweak(item.managedTweak.category, item.managedTweak.id)}
+                            title="Eliminar este ajuste del registro de Tweaks"
+                            style={{
+                              background: 'rgba(255, 77, 106, 0.16)', color: '#ff4d6a', border: '1px solid #ff4d6a',
+                              padding: '6px 10px', borderRadius: '6px', fontSize: '11px', fontWeight: 'bold',
+                              cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '5px'
+                            }}
+                          >
+                            <Trash2 size={13} /> Eliminar Ajuste
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                )}
-                <button
-                  onClick={optimization.handleOptimizationRollback}
-                  style={{
-                    background: '#ffc42e', color: '#0d0f12', border: 'none',
-                    padding: '14px', borderRadius: '8px', fontWeight: 'bold',
-                    fontSize: '14px', cursor: 'pointer'
-                  }}
-                >
-                  Restaurar Respaldo Original (Rollback)
-                </button>
-              </div>
-            )}
-
-            {optimization.optimizerStep === 'done' && !optimization.hasBackup && (
-              <div style={{ ...cardStyle, border: '1px solid #ffc42e', textAlign: 'center' }}>
-                <h3 style={{ color: '#ffc42e', margin: 0 }}>Sin archivos coincidentes para modificar</h3>
-                <p style={{ color: '#9ca3af', margin: 0 }}>
-                  Ningun archivo actual de <code style={{ color: '#f8f9fa' }}>config/</code> requirio cambios con las categorias elegidas (ejecuta Minecraft al menos una vez para que los mods generen sus configs).
-                </p>
-                <button
-                  onClick={() => { optimization.setOptimizerStep('idle'); optimization.setOptimizerResults([]); }}
-                  style={{ background: '#262b33', color: '#f8f9fa', border: '1px solid #2a2e36', padding: '10px 20px', borderRadius: '6px', cursor: 'pointer', alignSelf: 'center' }}
-                >
-                  Volver a Opciones
-                </button>
+                  );
+                })}
               </div>
             )}
           </div>
+        )}
+
+        {/* 6. OPTIMIZADOR */}
+        {tweaks.activeTweakTab === 'optimizer' && (
+          <OptimizerPanel optimization={optimization} />
         )}
       </div>
     </div>

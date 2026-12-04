@@ -81,28 +81,49 @@ const analyzeMods = async (modsPath) => {
   return mods;
 };
 
-const scanConfigFiles = async (configPath) => {
+const DEFAULT_MAX_CONFIG_DEPTH = 4;
+
+const scanConfigFiles = async (configPath, maxDepth = DEFAULT_MAX_CONFIG_DEPTH) => {
   const configs = [];
-  try {
-    const files = await fs.readdir(configPath);
-    for (const file of files) {
-      const fullPath = path.join(configPath, file);
-      const stat = await fs.stat(fullPath);
-      if (stat.isFile()) {
-        const content = await fs.readFile(fullPath, 'utf-8');
-        if (Buffer.byteLength(content, 'utf-8') > 10 * 1024 * 1024) {
-          console.warn(`[bottleneckDetection] File too large, skipping: ${fullPath}`);
-          continue;
-        }
-        const parsed = await parseConfigFile(fullPath, content);
-        if (parsed) {
-          configs.push({ file, content: parsed });
+
+  const walk = async (currentDir, relPrefix, depth) => {
+    if (depth > maxDepth) return;
+    let entries;
+    try {
+      entries = await fs.readdir(currentDir, { withFileTypes: true });
+    } catch (e) {
+      if (depth === 0) console.warn('[bottleneckDetection] Error scanning config files:', e.message);
+      return;
+    }
+
+    for (const entry of entries) {
+      if (entry.name.startsWith('.')) continue;
+      if (entry.isSymbolicLink()) continue;
+      const fullPath = path.join(currentDir, entry.name);
+      const relPath = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+
+      if (entry.isDirectory()) {
+        await walk(fullPath, relPath, depth + 1);
+      } else if (entry.isFile()) {
+        try {
+          const stat = await fs.stat(fullPath);
+          if (stat.size > 10 * 1024 * 1024) {
+            console.warn(`[bottleneckDetection] File too large, skipping: ${fullPath}`);
+            continue;
+          }
+          const content = await fs.readFile(fullPath, 'utf-8');
+          const parsed = await parseConfigFile(fullPath, content);
+          if (parsed) {
+            configs.push({ file: relPath, content: parsed });
+          }
+        } catch (fileErr) {
+          console.warn(`[bottleneckDetection] Error reading ${relPath}:`, fileErr.message);
         }
       }
     }
-  } catch (e) {
-    console.warn('[bottleneckDetection] Error scanning config files:', e.message);
-  }
+  };
+
+  await walk(configPath, '', 0);
   return configs;
 };
 
@@ -306,6 +327,7 @@ module.exports = {
   analyzeBottlenecks: analyzeBottlenecksAsync,
   quickScan,
   BOTTLENECK_INDICATORS,
+  DEFAULT_MAX_CONFIG_DEPTH,
   analyzeMods,
   scanConfigFiles
 };

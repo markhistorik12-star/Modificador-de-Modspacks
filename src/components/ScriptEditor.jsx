@@ -3,12 +3,13 @@ import Editor from '@monaco-editor/react';
 import { useToastList as useToast } from '../hooks/useToast.js';
 import ToastContainer from './Toast.jsx';
 
-export default function ScriptEditor({ packPath }) {
+export default function ScriptEditor({ packPath, initialFile = null }) {
   const { toasts, showToast, removeToast } = useToast();
   const [fileTree, setFileTree] = useState({ kubejs: [], scripts: [] });
   const [activeFile, setActiveFile] = useState(null);
   const [code, setCode] = useState('// Selecciona un script del panel izquierdo para comenzar a editar');
   const [isSaving, setIsSaving] = useState(false);
+  const editorRef = React.useRef(null);
 
   // 1. Cargar el árbol de archivos al iniciar el componente
   useEffect(() => {
@@ -30,21 +31,49 @@ export default function ScriptEditor({ packPath }) {
   }, [packPath]);
 
   // 2. Función para abrir un archivo al hacerle clic
-  const handleFileClick = useCallback(async (filePath) => {
-    if (!packPath) return;
+  const handleFileClick = useCallback(async (filePath, targetLine = null) => {
+    if (!packPath || !filePath) return;
     try {
       const response = await window.electronAPI.readScript(filePath, packPath);
       if (response.success) {
         setCode(response.data);
         setActiveFile(filePath);
+        if (targetLine && editorRef.current) {
+          setTimeout(() => {
+            editorRef.current?.revealLineInCenter(targetLine);
+            editorRef.current?.setPosition({ lineNumber: targetLine, column: 1 });
+            editorRef.current?.focus();
+          }, 80);
+        }
       } else {
-        showToast("Error", "No se pudo leer el archivo", "error");
+        showToast("Error", response.message || "No se pudo leer el archivo", "error");
       }
     } catch (err) {
       console.error("[ScriptEditor] readScript error:", err);
       showToast("Error", "Fallo al leer el script", "error");
     }
   }, [packPath, showToast]);
+
+  // Abrir archivo solicitado externamente (ej. desde Detector de Tweaks Huerfanos)
+  useEffect(() => {
+    if (!initialFile?.path || !packPath || !window.electronAPI?.readScript) return;
+    let cancelled = false;
+    window.electronAPI.readScript(initialFile.path, packPath).then((response) => {
+      if (cancelled) return;
+      if (response?.success) {
+        setCode(response.data);
+        setActiveFile(initialFile.path);
+        if (initialFile.line && editorRef.current) {
+          setTimeout(() => {
+            editorRef.current?.revealLineInCenter(initialFile.line);
+            editorRef.current?.setPosition({ lineNumber: initialFile.line, column: 1 });
+            editorRef.current?.focus();
+          }, 80);
+        }
+      }
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [initialFile, packPath]);
 
   // 3. Función para guardar los cambios en el disco duro
   const handleSave = useCallback(async () => {
@@ -111,7 +140,7 @@ export default function ScriptEditor({ packPath }) {
         {/* Barra superior del editor (Pestaña y botón guardar) */}
         <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px', backgroundColor: '#1a1d24', borderBottom: '1px solid #2a2e36' }}>
           <span style={{ fontFamily: 'monospace' }}>
-            {activeFile ? activeFile.split('\\').pop() : 'Sin archivo abierto'}
+            {activeFile ? activeFile.split(/[\\/]/).pop() : 'Sin archivo abierto'}
           </span>
           <button 
             onClick={handleSave} 
@@ -125,9 +154,15 @@ export default function ScriptEditor({ packPath }) {
         <Editor
           height="100%"
           theme="vs-dark"
-          // Mapeo simple: si termina en .zs lo forzamos a js por ahora para tener colores
-          language={activeFile?.endsWith('.zs') ? 'javascript' : 'javascript'}
+          language={activeFile?.endsWith('.json') ? 'json' : 'javascript'}
           value={code}
+          onMount={(editor) => {
+            editorRef.current = editor;
+            if (initialFile?.line) {
+              editor.revealLineInCenter(initialFile.line);
+              editor.setPosition({ lineNumber: initialFile.line, column: 1 });
+            }
+          }}
           onChange={(newValue) => setCode(newValue)}
           options={{
             minimap: { enabled: false }, // Apagamos el minimapa para ahorrar espacio
