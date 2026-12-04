@@ -1,7 +1,7 @@
 # Modpack Assist
 
 > [!NOTE]
-> **En desarrollo (Pre-release `v0.3.0-alpha`):** Esta aplicacion se encuentra en desarrollo activo. Algunas funciones pueden recibir ajustes y mejoras en proximas versiones.
+> **En desarrollo (Pre-release `v0.4.0-alpha`):** Esta aplicacion se encuentra en desarrollo activo. Algunas funciones pueden recibir ajustes y mejoras en proximas versiones.
 >
 > *[Read in English below](#modpack-assist-english)*
 
@@ -25,7 +25,7 @@
   * **Editor de loot:** Constructor visual para entidades, cofres de estructuras y tablas personalizadas (modo aditivo sin sobrescribir el botin original o reemplazo completo en `kubejs/data/...`, compatible con 1.20 `loot_tables` y 1.21+ `loot_table`), ademas de modo JSON avanzado.
   * **Detector de Tweaks Huerfanos:** Analiza scripts de KubeJS (`.js`), tablas de loot (`.json`) y el registro interno contra los `.jar` instalados para detectar referencias a mods desinstalados, limpiar reglas huerfanas en un clic o saltar a la linea exacta en el IDE.
   * **Autocompletado y deteccion:** Catalogo combinado de IDs vanilla y extraidos de los `.jar` (items, bloques, entidades y cofres), mas verificacion automatica de KubeJS.
-* **Optimizador inteligente y cuellos de botella:** Perfiles configurables (`default`, `heavy-modpack`, `server`) por categorias (GPU/VRAM, CPU/Minimapas, CPU/Entidades, Motor/Red) con escaneo recursivo de subdirectorios en `config/`, respaldo automatico previo y restauracion (*rollback*) en un clic.
+* **Optimizador inteligente y cuellos de botella:** Perfiles configurables (`default`, `heavy-modpack`, `server`) por categorias (GPU/VRAM, Memoria/RAM, CPU/Minimapas, CPU/Entidades, Motor/Red) con motor dedicado (`optimizationEngine.cjs`): parseo seguro de TOML por secciones, ajuste automatico de `options.txt` segun el nivel de hardware y `server.properties`, sincronizacion en `defaultconfigs/`, reglas para ModernFix, FerriteCore, ImmediatelyFast, Lithium, Noisium y C2ME, deteccion e instalacion en 1 clic de mods de optimizacion esenciales faltantes desde Modrinth, respaldo previo y restauracion (*rollback*) completa.
 * **Monitor de rendimiento:** Deteccion de hardware del sistema (CPU, RAM, GPU) y calculo heuristico de impacto por mod en segundo plano mediante `worker_threads`.
 * **Editor IDE:** Editor basado en Monaco Editor con arbol recursivo de archivos para KubeJS (`.js`) y CraftTweaker (`.zs`).
 * **Diagnostico y exportacion:** Verificacion de compatibilidad por hash SHA1 contra Modrinth (version de Minecraft, modloader y dependencias faltantes), puntuacion heuristica de peso (1-10), asistente de creacion de proyectos nuevos y exportacion limpia a `.zip`.
@@ -56,7 +56,7 @@ LOG_TO_FILE=false
 
 Comandos disponibles:
 * `npm run start` - Inicia Vite + Electron en modo desarrollo.
-* `npm run test` - Ejecuta la suite de pruebas unitarias con Vitest (9 suites, 41 tests).
+* `npm run test` - Ejecuta la suite de pruebas unitarias con Vitest (9 suites, 44 tests).
 * `npm run lint` - Verifica el codigo con ESLint.
 * `npm run build:exe` - Compila el frontend React y genera el paquete Windows x64 en `release/`.
 
@@ -70,7 +70,7 @@ Comandos disponibles:
 # Modpack Assist (English)
 
 > [!NOTE]
-> **Work in Progress (Pre-release `v0.3.0-alpha`):** This application is currently under active development. Features and behavior may receive updates in upcoming releases.
+> **Work in Progress (Pre-release `v0.4.0-alpha`):** This application is currently under active development. Features and behavior may receive updates in upcoming releases.
 
 **Modpack Assist** is a desktop application built with Electron, React, and Vite designed to create, manage, edit, diagnose, and optimize Minecraft modpacks (**Forge, Fabric, NeoForge, and Quilt**) from a unified visual interface.
 
@@ -89,7 +89,7 @@ Comandos disponibles:
   * **Loot Editor:** Visual builder for entities, structure chests, and custom tables (additive mode preserving original drops or full table replacement in `kubejs/data/...`, supporting 1.20 `loot_tables` and 1.21+ `loot_table`), plus an advanced raw JSON patch mode.
   * **Orphan Tweaks Detector:** Cross-checks KubeJS `.js` scripts, `.json` loot tables, and managed tweaks against installed `.jar` mods to spot references to uninstalled mods, clean up orphaned rules in one click, or jump directly to the exact line in the Script IDE.
   * **Auto-completion & Detection:** Combines vanilla IDs with IDs scanned from installed `.jar` files (items, blocks, entities, chests) and detects KubeJS installation status.
-* **Smart Optimizer & Bottleneck Analysis:** Configurable profiles (`default`, `heavy-modpack`, `server`) across selectable categories (GPU/VRAM, CPU/Maps, CPU/Entities, Engine/Network) with recursive `config/` subdirectory scanning, automatic backups, and one-click rollback.
+* **Smart Optimizer & Bottleneck Analysis:** Configurable profiles (`default`, `heavy-modpack`, `server`) across selectable categories (GPU/VRAM, Memory/RAM, CPU/Maps, CPU/Entities, Engine/Network) powered by `optimizationEngine.cjs`: safe section-aware TOML patching, hardware-tiered `options.txt` and `server.properties` tuning, `defaultconfigs/` synchronization, rules for ModernFix, FerriteCore, ImmediatelyFast, Lithium, Noisium, and C2ME, missing essential optimization mod detection with one-click Modrinth installation, automatic backups, and full rollback.
 * **Performance Monitor:** System hardware detection (CPU, RAM, GPU) and heuristic per-mod impact scoring running off the main thread via `worker_threads`.
 * **Script IDE:** Monaco-based code editor with a recursive file tree for KubeJS (`.js`) and CraftTweaker (`.zs`) scripts.
 * **Diagnostics & Export:** SHA1 hash verification against Modrinth (Minecraft version, modloader, and missing required dependencies), heuristic pack weight score (1-10), new project wizard, and clean `.zip` export.
@@ -110,4 +110,4 @@ npm run start
 ## Tech Stack
 * **Frontend:** React 19, Vite 8, ReactFlow, Monaco Editor, Lucide Icons.
 * **Desktop & Backend:** Electron 41, Node.js, `adm-zip`, `@iarna/toml`, `systeminformation`, `bottleneck`, `winston`.
-* **Quality & Security:** ESLint, Vitest (9 test suites, 41 unit tests), path traversal sanitization, session-scoped modpack path authorization, Electron `contextIsolation` + `sandbox`, and strict HTTPS download domain validation.
+* **Quality & Security:** ESLint, Vitest (9 test suites, 44 unit tests), path traversal sanitization, session-scoped modpack path authorization, Electron `contextIsolation` + `sandbox`, and strict HTTPS download domain validation.
