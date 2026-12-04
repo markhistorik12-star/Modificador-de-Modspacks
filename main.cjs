@@ -14,7 +14,7 @@ const opt = require('./services/optimizationManager.cjs');
 const sec = require('./services/security.cjs');
 const constants = require('./constants.cjs');
 const { getOptimizationLoader } = require('./services/optimizationConfigLoader.cjs');
-const { getHardwareOptimizationProfile, getCategoryDescriptions } = require('./services/hardwareRecommendations.cjs');
+const { getHardwareOptimizationProfile, getCategoryDescriptions, generateRecommendation } = require('./services/hardwareRecommendations.cjs');
 const { getSearchCache } = require('./services/searchCache.cjs');
 const bottleneck = require('./services/bottleneckDetection.cjs');
 const apiStatus = require('./services/apiStatus.cjs');
@@ -23,6 +23,7 @@ const { calculateModpackWeight } = require('./services/modpackWeight.cjs');
 const tweaksManager = require('./services/tweaksManager.cjs');
 const { scanModIds } = require('./services/modIdScanner.cjs');
 const orphanTweaksDetector = require('./services/orphanTweaksDetector.cjs');
+const optimizationEngine = require('./services/optimizationEngine.cjs');
 
 // Merge profundo protegido contra prototype pollution y sin corromper arreglos
 function deepMerge(target, source) {
@@ -1380,100 +1381,34 @@ async function listFilesRecursive(rootDir, maxDepth = 4) {
 }
 
   // --- OPTIMIZACION INTELIGENTE ---
-  ipcMain.handle('optimization:start', async (event, packPath, selectedCategories = ['gpu_vram', 'cpu_maps', 'cpu_entities', 'engine_system'], profileId = 'default') => {
+  ipcMain.handle('optimization:start', async (event, packPath, selectedCategories = ['gpu_vram', 'cpu_maps', 'cpu_entities', 'engine_system', 'memory'], profileId = 'default', options = {}) => {
     try {
       if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
-      const configDir = sec.sanitizePath('config', packPath);
-      const backupDir = sec.sanitizePath('.modpack_assist_backups', packPath);
-      if (!configDir || !backupDir) return { success: false, message: 'Ruta invalida.' };
-      await fs.mkdir(backupDir, { recursive: true });
 
-      let allFiles;
-      try {
-        allFiles = await listFilesRecursive(configDir, 4);
-      } catch (err) {
-        logger.error(`[optimization:start] ${err.message}`);
-        return { success: false, message: 'No se encontro carpeta config/' };
-      }
-
-      const results = [];
       const activeRules = await getOptimizationRules(selectedCategories, profileId);
 
-      for (const [ruleFile, rules] of Object.entries(activeRules)) {
-        const match = allFiles.find(f => f.toLowerCase() === ruleFile.toLowerCase() || f.toLowerCase().endsWith('/' + ruleFile.toLowerCase()));
-        if (!match) continue;
-
-        const fullPath = sec.sanitizePath(match, configDir);
-        const backupPath = sec.sanitizePath(match, backupDir);
-        if (!fullPath || !backupPath) continue;
-
-        await fs.mkdir(path.dirname(backupPath), { recursive: true });
-        await fs.copyFile(fullPath, backupPath);
-
-        const ext = path.extname(match).toLowerCase();
-        await sec.validateFileSize(fullPath, sec.MAX_READ_SIZE);
-        let raw = await fs.readFile(fullPath, 'utf-8');
-        let modified = false;
-
-        if (ext === '.toml') {
-          for (const [key, value] of Object.entries(rules)) {
-            const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const tomlVal = typeof value === 'string' ? JSON.stringify(value) : String(value);
-            const regex = new RegExp(`^(\\s*)${escapedKey}\\s*=\\s*.*$`, 'm');
-            if (regex.test(raw)) {
-              raw = raw.replace(regex, `$1${key} = ${tomlVal}`);
-              modified = true;
-            }
-          }
-        } else if (ext === '.json') {
-          try {
-            let obj = JSON.parse(raw);
-            const mergedRules = {};
-            for (const [jkey, jval] of Object.entries(rules)) {
-              const jparts = jkey.split('.').filter(p => p && p !== '__proto__' && p !== 'constructor' && p !== 'prototype');
-              if (jparts.length === 0) continue;
-              let cur = mergedRules;
-              for (let i = 0; i < jparts.length - 1; i++) {
-                if (!cur[jparts[i]]) cur[jparts[i]] = {};
-                cur = cur[jparts[i]];
-              }
-              cur[jparts[jparts.length - 1]] = jval;
-            }
-            obj = deepMerge(obj, mergedRules);
-            raw = JSON.stringify(obj, null, 2);
-            modified = true;
-          } catch (parseErr) {
-            logger.error(`[optimization:start] JSON invalido en ${match}: ${parseErr.message}`);
-          }
-        } else if (ext === '.properties' || ext === '.cfg') {
-          for (const [key, value] of Object.entries(rules)) {
-            const escapedKey = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(`^[#!]?\\s*${escapedKey}\\s*[=:]\\s*.*$`, 'm');
-            if (regex.test(raw)) {
-              raw = raw.replace(regex, `${key}=${value}`);
-              modified = true;
-            } else {
-              raw += `\n${key}=${value}`;
-              modified = true;
-            }
-          }
-        }
-
-        if (modified) {
-          await fs.writeFile(fullPath, raw, 'utf-8');
-          results.push({ file: match, status: 'optimized' });
-        } else {
-          await fs.copyFile(backupPath, fullPath);
-          await fs.unlink(backupPath);
-        }
+      // Detectar tier de hardware para ajustar options.txt dinamicamente
+      let hardwareTier = 'mid';
+      try {
+        const hw = await collectHardwareSpecs();
+        hardwareTier = generateRecommendation(hw).tier || 'mid';
+      } catch {
+        hardwareTier = 'mid';
       }
 
-      if (results.length === 0) {
-        await fs.rm(backupDir, { recursive: true, force: true }).catch(() => {});
-        return { success: true, message: 'No se encontraron archivos optimizables.', results: [] };
-      }
+      const includeClientOptions = options?.includeClientOptions !== false && profileId !== 'server';
+      const includeServerProperties = Boolean(options?.includeServerProperties) || profileId === 'server';
 
-      return { success: true, message: `Optimizados ${results.length} archivos.`, results };
+      const result = await optimizationEngine.runOptimization({
+        packPath,
+        activeRules,
+        profileId,
+        hardwareTier,
+        includeClientOptions,
+        includeServerProperties,
+      });
+
+      return { ...result, hardwareTier };
     } catch (err) {
       logger.error(`[optimization:start] ${err.message}`);
       return { success: false, message: 'Error al optimizar el modpack.' };
@@ -1483,31 +1418,95 @@ async function listFilesRecursive(rootDir, maxDepth = 4) {
   ipcMain.handle('optimization:rollback', async (event, packPath) => {
     try {
       if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
-      const backupDir = sec.sanitizePath('.modpack_assist_backups', packPath);
-      const configDir = sec.sanitizePath('config', packPath);
-      if (!backupDir || !configDir) return { success: false, message: 'Ruta invalida.' };
-
-      let backupFiles;
-      try {
-        backupFiles = await listFilesRecursive(backupDir, 4);
-      } catch {
-        return { success: false, message: 'No hay respaldo disponible.' };
-      }
-
-      for (const file of backupFiles) {
-        const src = sec.sanitizePath(file, backupDir);
-        const dst = sec.sanitizePath(file, configDir);
-        if (src && dst) {
-          await fs.mkdir(path.dirname(dst), { recursive: true });
-          await fs.copyFile(src, dst);
-        }
-      }
-
-      await fs.rm(backupDir, { recursive: true, force: true });
-      return { success: true, message: `Restaurados ${backupFiles.length} archivos.` };
+      return await optimizationEngine.rollbackOptimization(packPath);
     } catch (err) {
       logger.error(`[optimization:rollback] ${err.message}`);
       return { success: false, message: 'Error al restaurar el respaldo.' };
+    }
+  });
+
+  ipcMain.handle('optimization:missing-mods', async (event, packPath, gameVersion = '1.20.1', loader = 'forge') => {
+    try {
+      if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.', missingMods: [], installedOptMods: [] };
+      return await optimizationEngine.detectMissingOptimizationMods(packPath, gameVersion, loader);
+    } catch (err) {
+      logger.error(`[optimization:missing-mods] ${err.message}`);
+      return { success: false, message: 'Error al analizar mods de optimizacion faltantes.', missingMods: [], installedOptMods: [] };
+    }
+  });
+
+  ipcMain.handle('optimization:install-mod', async (event, payload) => {
+    try {
+      const { modrinthSlug, name, gameVersion, loader, packPath } = payload || {};
+      if (!(await ensureAuthorizedPack(packPath))) return { success: false, message: 'Carpeta no autorizada.' };
+      if (!modrinthSlug || !/^[a-zA-Z0-9_-]+$/.test(String(modrinthSlug))) {
+        return { success: false, message: 'Identificador de mod invalido.' };
+      }
+
+      let safeGameVersion = String(gameVersion || '1.20.1').trim();
+      if (!sec.validateGameVersion(safeGameVersion)) {
+        const verExtract = safeGameVersion.match(/(\d+\.\d+(?:\.\d+)?)/);
+        safeGameVersion = verExtract ? verExtract[1] : '1.20.1';
+      }
+      const safeLoader = normalizeLoaderName(loader);
+      const modsDir = sec.sanitizePath('mods', packPath);
+      if (!modsDir) return { success: false, message: 'Ruta mods/ invalida.' };
+      await fs.mkdir(modsDir, { recursive: true });
+
+      const { modrinth } = await apiClientsPromise;
+      const verRes = await modrinth.getProjectVersionsByFilters({
+        projectId: String(modrinthSlug),
+        loaders: [safeLoader],
+        gameVersions: [safeGameVersion],
+      });
+
+      if (!verRes.ok) {
+        return { success: false, message: `Modrinth respondio HTTP ${verRes.status}.` };
+      }
+
+      const versions = await verRes.json();
+      if (!Array.isArray(versions) || versions.length === 0) {
+        return {
+          success: false,
+          notFound: true,
+          message: `No se encontro ${name || modrinthSlug} para ${safeLoader} ${safeGameVersion} en Modrinth.`,
+        };
+      }
+
+      // Priorizar releases estables sobre beta/alpha
+      const chosen = versions.find(v => v.version_type === 'release') || versions[0];
+      const fileInfo = chosen.files?.find(f => f.primary) || chosen.files?.[0];
+      if (!fileInfo || !sec.validateDownloadUrl(fileInfo.url)) {
+        return { success: false, message: 'URL de descarga no autorizada.' };
+      }
+      if (!fileInfo.filename || !fileInfo.filename.endsWith('.jar') || /[^\x20-\x7E]/.test(fileInfo.filename)) {
+        return { success: false, message: 'Nombre de archivo .jar invalido.' };
+      }
+
+      const modRes = await fetch(fileInfo.url);
+      if (!modRes.ok) return { success: false, message: `Error descargando archivo (HTTP ${modRes.status}).` };
+      const contentLength = modRes.headers.get('content-length');
+      if (contentLength && parseInt(contentLength, 10) > sec.MAX_DOWNLOAD_SIZE) {
+        return { success: false, message: 'El archivo excede el tamano maximo permitido.' };
+      }
+      const buffer = await modRes.arrayBuffer();
+      if (buffer.byteLength > sec.MAX_DOWNLOAD_SIZE) {
+        return { success: false, message: 'El archivo excede el tamano maximo permitido.' };
+      }
+
+      const destPath = sec.sanitizePath(fileInfo.filename, modsDir);
+      if (!destPath) return { success: false, message: 'Ruta de destino invalida.' };
+      await fs.writeFile(destPath, Buffer.from(buffer));
+
+      return {
+        success: true,
+        fileName: fileInfo.filename,
+        versionNumber: chosen.version_number,
+        message: `${name || modrinthSlug} (${chosen.version_number}) instalado correctamente.`,
+      };
+    } catch (err) {
+      logger.error(`[optimization:install-mod] ${err.message}`);
+      return { success: false, message: 'Error al instalar el mod de optimizacion.' };
     }
   });
 

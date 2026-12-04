@@ -522,6 +522,9 @@ export default function App() {
               }
               setActiveTab('ide');
             }}
+            onPackRescanned={(scanResult) => {
+              if (scanResult) modpack.processScanResult(scanResult);
+            }}
           />
         )}
 

@@ -1,9 +1,9 @@
 {
   "id": "heavy-modpack",
-  "name": "Heavy Modpack Optimizations",
-  "description": "Aggressive optimizations for large modpacks (300+ mods)",
+  "name": "Modpack Pesado (+150 mods)",
+  "description": "Optimizaciones agresivas para packs grandes con alto consumo de RAM, CPU y VRAM.",
   "author": "Modpack Assist",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "tags": ["heavy", "aggressive", "large-modpacks"],
   "categories": {
     "gpu_vram": {
@@ -24,6 +24,14 @@
         "quality.graphics_quality": "FAST",
         "quality.smooth_lighting": "OFF",
         "performance.fog": "FAST"
+      },
+      "immediatelyfast.json": {
+        "font_atlas_resizing": true,
+        "map_atlas_generation": true,
+        "hud_batching": true,
+        "fast_text_lookup": true,
+        "experimental_screen_batching": true,
+        "dont_add_info_to_crash_report": false
       },
       "oculus.properties": {
         "shaderPack": "",
@@ -60,9 +68,11 @@
         "cull_entities": true,
         "cull_distance": 48
       },
-      "ferritecore.toml": {
-        "reducedDebugInfo": true,
-        "memoryPoolSize": 512
+      "entityculling.json": {
+        "tracePlayers": false,
+        "skipHiddenEntityRendering": true,
+        "tickCulling": true,
+        "tracingDistance": 64
       }
     },
     "engine_system": {
@@ -71,9 +81,20 @@
         "models.bakeEarly": true,
         "resources.parallelLoad": true
       },
-      "immediatelyfast.toml": {
-        "models.bakeEarly": true,
-        "render.fastBlockModels": true
+      "lithium.properties": {
+        "mixin.ai.poi": true,
+        "mixin.chunk.palette": true,
+        "mixin.entity.collisions": true,
+        "mixin.world.chunk_ticking": true
+      },
+      "noisium.json": {
+        "chunkPopulation": true,
+        "biomeBlending": true
+      },
+      "c2me.toml": {
+        "ioSystem.async": true,
+        "threadedWorldGen.enabled": true,
+        "vanillaWorldGenOptimizations.enabled": true
       },
       "particleculling.properties": {
         "cull_particles": true,
@@ -88,28 +109,46 @@
         "max_chunks": 128
       },
       "forge-client.toml": {
-        "alwaysSetupTerrainOffThread": true,
-        "fastTreeLeafDecay": true
+        "client.alwaysSetupTerrainOffThread": true
       }
     },
     "memory": {
+      "modernfix-mixins.properties": {
+        "mixin.perf.dynamic_resources": true,
+        "mixin.perf.deduplicate_location": true,
+        "mixin.perf.faster_item_rendering": true,
+        "mixin.perf.blast_search_trees": true,
+        "mixin.perf.thread_priorities": true,
+        "mixin.perf.compact_bit_storage": true
+      },
+      "ferritecore-mixin.toml": {
+        "replaceNeighborLookup": true,
+        "replacePropertyMap": true,
+        "cacheMultipartBakedModels": true,
+        "modelSides": true,
+        "compactFastMap": true
+      },
+      "ferritecore.toml": {
+        "replaceNeighborLookup": true,
+        "replacePropertyMap": true,
+        "cacheMultipartBakedModels": true
+      },
       "modernfix.toml": {
         "memory.gcInterval": 60000,
         "memory.lowMemoryAction": "gc"
       },
       "smoothboot.toml": {
-        "rampUpTime": 60000,
-        "initialThreads": 1,
-        "maxThreads": 2
+        "threadCount.bootstrap": 1,
+        "threadCount.main": 2
       }
     }
   },
   "filePatterns": {
-    "gpu_vram": ["*sodium*.json", "*embeddium*.json", "*rubidium*.json", "*oculus*.properties", "*iris*.properties"],
+    "gpu_vram": ["*sodium*.json", "*embeddium*.json", "*rubidium*.json", "*immediatelyfast*.json", "*oculus*.properties", "*iris*.properties"],
     "cpu_maps": ["*xaero*minimap*.toml", "*xaero*worldmap*.toml", "*journeymap*.toml"],
-    "cpu_entities": ["*entityculling*.toml", "*ferritecore*.toml"],
-    "engine_system": ["*modernfix*.toml", "*immediatelyfast*.toml", "*particleculling*.properties", "*connectivity*.properties", "*farsight*.toml", "*forge-client*.toml"],
-    "memory": ["*modernfix*.toml", "*smoothboot*.toml"]
+    "cpu_entities": ["*entityculling*.toml", "*entityculling*.json"],
+    "engine_system": ["*modernfix*.toml", "*lithium*.properties", "*noisium*.json", "*c2me*.toml", "*particleculling*.properties", "*connectivity*.properties", "*farsight*.toml", "*forge-client*.toml"],
+    "memory": ["*modernfix-mixins*.properties", "*ferritecore*.toml", "*modernfix*.toml", "*smoothboot*.toml"]
   },
   "mergeStrategy": "merge"
 }

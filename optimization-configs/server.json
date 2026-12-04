@@ -1,70 +1,69 @@
 {
   "id": "server",
-  "name": "Server Optimizations",
-  "description": "Optimizations for dedicated server configs",
+  "name": "Servidor / Multijugador",
+  "description": "Optimizaciones para servidor dedicado (server.properties, entidades, TPS y red).",
   "author": "Modpack Assist",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "tags": ["server", "dedicated", "tps"],
   "categories": {
     "server_performance": {
       "forge-server.toml": {
-        "alwaysSetupTerrainOffThread": true,
-        "removeErroringEntities": true,
-        "removeErroringTileEntities": true,
-        "maxEntityCramming": 24,
-        "networkCompressionThreshold": 256
+        "server.removeErroringEntities": true,
+        "server.removeErroringBlockEntities": true
       },
-      "paper.yml": {
-        "ticks-per-animal-spawns": 400,
-        "ticks-per-monster-spawns": 1,
-        "max-auto-save-chunks-per-tick": 24,
-        "optimize-explosions": true,
-        "mob-spawn-range": 6,
-        "container-update-tick-rate": 2
+      "c2me.toml": {
+        "ioSystem.async": true,
+        "threadedWorldGen.enabled": true,
+        "vanillaWorldGenOptimizations.enabled": true
       },
-      "spigot.yml": {
-        "save-user-cache-on-stop-only": true,
-        "entity-activation-range": {
-          "animals": 16,
-          "monsters": 24,
-          "raiders": 48,
-          "misc": 8
-        },
-        "merge-radius": {
-          "item": 4.0,
-          "xp": 6.0
-        }
+      "lithium.properties": {
+        "mixin.ai.poi": true,
+        "mixin.chunk.palette": true,
+        "mixin.entity.collisions": true,
+        "mixin.world.chunk_ticking": true
+      },
+      "noisium.json": {
+        "chunkPopulation": true,
+        "biomeBlending": true
       }
     },
     "server_entities": {
       "server.properties": {
         "view-distance": 8,
         "simulation-distance": 6,
+        "network-compression-threshold": 256,
         "max-tick-time": 60000,
         "max-chained-neighbor-updates": 1000000,
         "entity-broadcast-range-percentage": 80
-      },
-      "paper-global.yml": {
-        "disable-chest-cat-detection": true,
-        "disable-creeper-lingering-effect": true,
-        "armor-stands-tick": false,
-        "non-player-arrow-despawn-rate": 20,
-        "creative-arrow-despawn-rate": 20,
-        "prevent-moving-into-unloaded-chunks": true
       }
     },
     "server_network": {
-      "paper.yml": {
-        "use-alternative-keepalive": true,
-        "alternative-keepalive-interval": 5000,
-        "max-packet-size": 33554432
+      "server.properties": {
+        "network-compression-threshold": 256,
+        "view-distance": 8,
+        "simulation-distance": 6
+      },
+      "connectivity.properties": {
+        "timeout": 15000,
+        "retry_attempts": 1
+      }
+    },
+    "memory": {
+      "modernfix-mixins.properties": {
+        "mixin.perf.dynamic_resources": true,
+        "mixin.perf.deduplicate_location": true
+      },
+      "ferritecore-mixin.toml": {
+        "replaceNeighborLookup": true,
+        "replacePropertyMap": true
       }
     }
   },
   "filePatterns": {
-    "server_performance": ["*forge*server*.toml", "*paper*.yml", "*spigot*.yml"],
-    "server_entities": ["server.properties", "*paper*global*.yml"],
-    "server_network": ["*paper*.yml"]
+    "server_performance": ["*forge*server*.toml", "*c2me*.toml", "*lithium*.properties", "*noisium*.json"],
+    "server_entities": ["server.properties"],
+    "server_network": ["server.properties", "*connectivity*.properties"],
+    "memory": ["*modernfix-mixins*.properties", "*ferritecore*.toml"]
   },
   "mergeStrategy": "merge"
 }

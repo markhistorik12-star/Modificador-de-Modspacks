@@ -91,6 +91,7 @@ export default function TweaksPanel({
   onSearchKubeJSInStore,
   onSearchModInStore,
   onOpenIde,
+  onPackRescanned,
 }) {
   const itemList = Object.values(tweaks.savedTweaks?.items || {});
   const entityList = Object.values(tweaks.savedTweaks?.entities || {});
@@ -949,7 +950,12 @@ export default function TweaksPanel({
 
         {/* 6. OPTIMIZADOR */}
         {tweaks.activeTweakTab === 'optimizer' && (
-          <OptimizerPanel optimization={optimization} />
+          <OptimizerPanel
+            packInfo={packInfo}
+            optimization={optimization}
+            onSearchModInStore={onSearchModInStore}
+            onPackRescanned={onPackRescanned}
+          />
         )}
       </div>
     </div>
