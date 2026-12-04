@@ -1,7 +1,7 @@
 {
   "name": "modpack-assist",
   "private": true,
-  "version": "0.0.0",
+  "version": "0.3.0-alpha",
   "type": "module",
   "main": "main.cjs",
   "description": "Gestor visual, diagnostico y optimizador de modpacks para Minecraft",

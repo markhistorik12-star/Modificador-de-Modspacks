@@ -21,6 +21,8 @@ win:
   target:
     - target: dir
       arch: x64
-  artifactName: "${productName}-${version}-win-unpacked"
+    - target: zip
+      arch: x64
+  artifactName: "Modpack-Assist-${version}-win-${arch}.${ext}"
 asar: false
 npmRebuild: true
